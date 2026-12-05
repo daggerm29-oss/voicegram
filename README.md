@@ -49,7 +49,7 @@ Export a session as described below and push the extracted project files to a pr
 | `TELEGRAM_API_HASH` | Your Telegram app's API hash |
 | `TELEGRAM_SESSION` | The session string printed by the export command |
 | `ELEVENLABS_API_KEY` | An ElevenLabs API key with Text to Speech access |
-| `ELEVENLABS_VOICE_ID` | Optional. Defaults to George |
+| `ELEVENLABS_VOICE_ID` | Optional. Defaults to Aisha – Sweet Girlfriend, using Eleven v4 |
 | `VOICEGRAM_CREDIT` | Defaults to `1` and adds an `elevenlabs.io` caption. Use `0` only when your use does not require credit |
 
 5. Deploy. Once the logs show `Ready. Send /start in your Telegram Saved Messages.`, send `/start` in Telegram.
