@@ -8,13 +8,14 @@ import os
 from pathlib import Path
 import signal
 from threading import Thread
+from time import time
 
 from telethon import TelegramClient, events, utils
 from telethon.errors import RPCError
 from telethon.sessions import StringSession
 from telethon.tl.types import UpdateDraftMessage
 
-from voicegram_account import DEFAULT_VOICE_ID, credentials, parse_voice_draft, send_voice
+from voicegram_account import DEFAULT_VOICE_ID, credentials, parse_voice_draft, send_voice, synthesize
 
 
 def require_env(name):
@@ -146,6 +147,22 @@ async def export_session():
         print(client.session.save())
 
 
+async def check_voice(api_key, voice_id):
+    expires = os.getenv("VOICEGRAM_PROBE_UNTIL", "")
+    if not expires.isascii() or not expires.isdecimal() or len(expires) > 12:
+        return
+    if not 0 < int(expires) - time() <= 300:
+        return
+    try:
+        audio = await asyncio.to_thread(synthesize, "Hello.", api_key, voice_id)
+        if not audio:
+            raise RuntimeError("ElevenLabs returned empty audio.")
+    except RuntimeError as error:
+        print(f"Voicegram API test: {error}", flush=True)
+    else:
+        print(f"Voicegram API test: generated {len(audio)} audio bytes.", flush=True)
+
+
 async def serve(local):
     if local:
         api_id, api_hash = credentials()
@@ -187,9 +204,11 @@ async def serve(local):
             server_thread = Thread(target=server.serve_forever, daemon=True)
             server_thread.start()
             asyncio.get_running_loop().add_signal_handler(
-                signal.SIGTERM, lambda: asyncio.create_task(client.disconnect())
+                signal.SIGTERM, client.disconnect
             )
         print("Ready. Send /start in your Telegram Saved Messages.", flush=True)
+        if not local:
+            await check_voice(api_key, voice_id)
         await client.run_until_disconnected()
     finally:
         if server_thread is not None and server_thread.is_alive():
