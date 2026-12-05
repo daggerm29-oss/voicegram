@@ -34,8 +34,8 @@ from telethon import TelegramClient, events, utils
 from telethon.errors import RPCError
 from telethon.tl import types
 
-DEFAULT_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb"  # George
-MODEL_ID = "eleven_flash_v2_5"
+DEFAULT_VOICE_ID = "m7GHBtY0UEqljrKQw2JH"  # Aisha - Sweet Girlfriend
+MODEL_ID = "eleven_v4"
 
 
 def credentials():
