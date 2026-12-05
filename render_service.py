@@ -1,0 +1,217 @@
+"""Run Voicegram with Saved Messages controls locally or on Render."""
+
+import argparse
+import asyncio
+from getpass import getpass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import signal
+from threading import Thread
+
+from telethon import TelegramClient, events, utils
+from telethon.errors import RPCError
+from telethon.sessions import StringSession
+from telethon.tl.types import UpdateDraftMessage
+
+from voicegram_account import DEFAULT_VOICE_ID, credentials, parse_voice_draft, send_voice
+
+
+def require_env(name):
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise SystemExit(f"Set {name} in the service environment.")
+    return value
+
+
+class SavedMessagesWatcher:
+    def __init__(self, client, owner_id, api_key, voice_id, credit):
+        self.client = client
+        self.owner_id = owner_id
+        self.api_key = api_key
+        self.voice_id = voice_id
+        self.credit = credit
+        self.choices = []
+        self.selected = None
+        self.last_draft = None
+        self.commands = asyncio.Lock()
+        self.sending = asyncio.Lock()
+
+    async def tell(self, text):
+        await self.client.send_message("me", text, parse_mode=None)
+
+    async def handle_message(self, event):
+        if event.chat_id != self.owner_id or event.sender_id != self.owner_id or event.fwd_from:
+            return
+
+        command = event.raw_text.strip().lower()
+        is_number = command.isascii() and command.isdecimal()
+        if command not in {"/start", "/stop"} and not is_number:
+            return
+
+        async with self.commands:
+            if command == "/stop":
+                self.selected = None
+                self.choices = []
+                self.last_draft = None
+                await self.tell("Voicegram stopped. Send /start to choose a group.")
+            elif command == "/start":
+                self.selected = None
+                self.last_draft = None
+                self.choices = [
+                    dialog async for dialog in self.client.iter_dialogs(ignore_migrated=True)
+                    if dialog.is_group
+                ]
+                if not self.choices:
+                    await self.tell("No Telegram groups found.")
+                    return
+
+                page = "Send a group number to start watching:"
+                for number, group in enumerate(self.choices, start=1):
+                    name = " ".join(group.name.split())
+                    line = f"\n{number}. {name}"
+                    if len((page + line).encode("utf-16-le")) > 7600:
+                        await self.tell(page)
+                        page = "Group list continued:"
+                    page += line
+                await self.tell(page)
+            elif self.choices and is_number:
+                if len(command) > len(str(len(self.choices))) or not 1 <= int(command) <= len(self.choices):
+                    await self.tell("Send a number from the group list.")
+                    return
+                self.selected = self.choices[int(command) - 1]
+                self.choices = []
+                self.last_draft = None
+                await self.tell(
+                    f"Watching {self.selected.name}. To send a voice note, type "
+                    ".voice Your text //send in that group and switch chats without "
+                    "pressing Send. Send /stop here to stop watching."
+                )
+
+    async def handle_draft(self, update):
+        group = self.selected
+        if group is None or utils.get_peer_id(update.peer) != group.id:
+            return
+        if getattr(update, "top_msg_id", None) or getattr(update, "saved_peer_id", None):
+            return
+        try:
+            command = parse_voice_draft(update.draft)
+        except ValueError as error:
+            await self.tell(str(error))
+            return
+
+        if command is None:
+            self.last_draft = None
+            return
+        if command == self.last_draft:
+            return
+        self.last_draft = command
+        async with self.sending:
+            if self.selected is not group or command != self.last_draft:
+                return
+            text, reply_to = command
+            try:
+                await send_voice(
+                    self.client, group.input_entity, text, self.api_key, self.voice_id, self.credit,
+                    reply_to=reply_to, should_send=lambda: self.selected is group,
+                )
+            except (RuntimeError, RPCError, OSError):
+                if self.selected is group:
+                    self.last_draft = None
+                    await self.tell("Voicegram could not send the note. Check your ElevenLabs key, credits, and group permissions.")
+
+
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path not in {"/", "/healthz"}:
+            self.send_error(404)
+            return
+        body = b"OK\n"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+async def export_session():
+    api_id, api_hash = credentials()
+    async with TelegramClient(StringSession(), api_id, api_hash) as client:
+        if (await client.get_me()).bot:
+            raise SystemExit("Sign in with your personal Telegram account.")
+        print("Copy the next line directly into TELEGRAM_SESSION on Render. Keep it private.")
+        print(client.session.save())
+
+
+async def serve(local):
+    if local:
+        api_id, api_hash = credentials()
+        session_path = Path.home() / ".voicegram"
+        session_path.mkdir(mode=0o700, exist_ok=True)
+        session = str(session_path / "account")
+        api_key = os.getenv("ELEVENLABS_API_KEY") or getpass("ElevenLabs API key: ")
+        if not api_key.strip():
+            raise SystemExit("Enter your ElevenLabs API key.")
+    else:
+        api_id = int(require_env("TELEGRAM_API_ID"))
+        api_hash = require_env("TELEGRAM_API_HASH")
+        api_key = require_env("ELEVENLABS_API_KEY")
+        session = StringSession(require_env("TELEGRAM_SESSION"))
+
+    client = TelegramClient(session, api_id, api_hash)
+    server = None
+    server_thread = None
+    try:
+        if local:
+            await client.start()
+        else:
+            await client.connect()
+            if not await client.is_user_authorized():
+                raise SystemExit("Telegram session expired. Export a new session locally and update TELEGRAM_SESSION.")
+
+        me = await client.get_me()
+        if me.bot:
+            raise SystemExit("Voicegram needs a personal Telegram session.")
+
+        voice_id = os.getenv("ELEVENLABS_VOICE_ID") or DEFAULT_VOICE_ID
+        credit = os.getenv("VOICEGRAM_CREDIT", "1") == "1"
+        watcher = SavedMessagesWatcher(client, me.id, api_key.strip(), voice_id, credit)
+        client.add_event_handler(watcher.handle_message, events.NewMessage(chats=me.id))
+        client.add_event_handler(watcher.handle_draft, events.Raw(UpdateDraftMessage))
+
+        if not local:
+            server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "10000"))), HealthHandler)
+            server_thread = Thread(target=server.serve_forever, daemon=True)
+            server_thread.start()
+            asyncio.get_running_loop().add_signal_handler(
+                signal.SIGTERM, lambda: asyncio.create_task(client.disconnect())
+            )
+        print("Ready. Send /start in your Telegram Saved Messages.", flush=True)
+        await client.run_until_disconnected()
+    finally:
+        if server_thread is not None and server_thread.is_alive():
+            await asyncio.to_thread(server.shutdown)
+        if server is not None:
+            server.server_close()
+        await client.disconnect()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", action="store_true", help="Use a local Telegram login from Command Prompt")
+    mode.add_argument("--export-session", action="store_true", help="Create a separate login for Render")
+    args = parser.parse_args()
+    try:
+        asyncio.run(export_session() if args.export_session else serve(args.local))
+    except (OSError, RPCError, ValueError) as error:
+        raise SystemExit(f"Voicegram could not start: {type(error).__name__}. Check your configuration and Telegram connection.") from None
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

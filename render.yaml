@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: voicegram-telegram
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python render_service.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_SESSION
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
