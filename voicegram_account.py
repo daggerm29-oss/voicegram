@@ -63,7 +63,25 @@ def synthesize(text, api_key, voice_id):
         with urlopen(request, timeout=30) as response:
             return response.read()
     except HTTPError as error:
-        raise RuntimeError(f"ElevenLabs generation failed (HTTP {error.code}).") from None
+        provider_status = ""
+        try:
+            detail = json.loads(error.read(8192)).get("detail")
+            if isinstance(detail, dict):
+                status = detail.get("status") or detail.get("code")
+                allowed = (
+                    "invalid_api_key", "unauthorized", "missing_permissions",
+                    "voice_not_found", "voice_not_available", "quota_exceeded",
+                    "paid_plan_required", "paid_plan_required_for_voice",
+                    "only_for_paid_users", "free_users_not_allowed",
+                    "detected_unusual_activity", "model_not_found", "invalid_model_id",
+                )
+                if status in allowed:
+                    provider_status = f", {status}"
+        except (ValueError, OSError, AttributeError):
+            pass
+        finally:
+            error.close()
+        raise RuntimeError(f"ElevenLabs generation failed (HTTP {error.code}{provider_status}).") from None
     except (URLError, TimeoutError):
         raise RuntimeError("Could not reach ElevenLabs. Check your connection.") from None
 
