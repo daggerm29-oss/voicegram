@@ -1,0 +1,6 @@
+.env
+.env.*
+*.session
+*.session-*
+__pycache__/
+.venv/
