@@ -1,6 +1,6 @@
 # Voicegram on Render
 
-Voicegram sends ElevenLabs voice notes from your Telegram account. A message or reply draft in the selected group becomes a voice note when Telegram syncs the draft.
+Voicegram sends Fish Audio voice notes from your Telegram account. A message or reply draft in the selected group becomes a voice note when Telegram syncs the draft.
 
 ## Use Saved Messages
 
@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 python render_service.py --local
 ```
 
-Enter your Telegram API ID, API hash, and ElevenLabs API key at the prompts. This reuses the local Telegram login from the existing account script. Then send `/start` in Saved Messages. Stop the local watcher with **Ctrl+C** before using the hosted watcher so two copies do not respond to the same draft.
+Enter your Telegram API ID, API hash, and Fish Audio API key at the prompts. This reuses the local Telegram login from the existing account script. Then send `/start` in Saved Messages. Stop the local watcher with **Ctrl+C** before using the hosted watcher so two copies do not respond to the same draft.
 
 ## Deploy with a Render Blueprint
 
@@ -48,9 +48,10 @@ Export a session as described below and push the extracted project files to a pr
 | `TELEGRAM_API_ID` | Your Telegram app's API ID |
 | `TELEGRAM_API_HASH` | Your Telegram app's API hash |
 | `TELEGRAM_SESSION` | The session string printed by the export command |
-| `ELEVENLABS_API_KEY` | An ElevenLabs API key with Text to Speech access |
-| `ELEVENLABS_VOICE_ID` | Optional. Defaults to Aisha – Sweet Girlfriend, using Eleven v4 |
-| `VOICEGRAM_CREDIT` | Defaults to `1` and adds an `elevenlabs.io` caption. Use `0` only when your use does not require credit |
+| `FISH_AUDIO_API_KEY` | Your Fish Audio developer API key |
+| `FISH_AUDIO_VOICE_ID` | Optional. Defaults to `76a387ff855b4f6985c52c693206a572` |
+
+Voicegram uses Fish Audio's `s3-pro-free` model. Delivery cues such as `[excited]` can be typed directly into the draft text. Existing deployments with only `ELEVENLABS_API_KEY` continue to use their ElevenLabs configuration until a Fish Audio key is saved and deployed.
 
 5. Deploy. Once the logs show `Ready. Send /start in your Telegram Saved Messages.`, send `/start` in Telegram.
 
@@ -61,4 +62,4 @@ A free Render Web Service sleeps after 15 minutes without inbound web traffic. A
 - [Render Web Services](https://render.com/docs/web-services)
 - [Render free-instance limits](https://render.com/docs/free)
 - [Telethon session files and session strings](https://docs.telethon.dev/en/stable/concepts/sessions.html)
-- [ElevenLabs attribution](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform)
+- [Fish Audio S3 Pro](https://fish.audio/blog/fish-audio-s3-pro/)

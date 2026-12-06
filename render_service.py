@@ -15,7 +15,15 @@ from telethon.errors import RPCError
 from telethon.sessions import StringSession
 from telethon.tl.types import UpdateDraftMessage
 
-from voicegram_account import DEFAULT_VOICE_ID, credentials, parse_voice_draft, send_voice, synthesize
+from voicegram_account import (
+    DEFAULT_VOICE_ID,
+    FISH_VOICE_ID,
+    credentials,
+    parse_voice_draft,
+    send_voice,
+    synthesize,
+    synthesize_fish,
+)
 
 
 def require_env(name):
@@ -26,12 +34,13 @@ def require_env(name):
 
 
 class SavedMessagesWatcher:
-    def __init__(self, client, owner_id, api_key, voice_id, credit):
+    def __init__(self, client, owner_id, api_key, voice_id, credit, synthesize_audio):
         self.client = client
         self.owner_id = owner_id
         self.api_key = api_key
         self.voice_id = voice_id
         self.credit = credit
+        self.synthesize_audio = synthesize_audio
         self.choices = []
         self.selected = None
         self.last_draft = None
@@ -115,11 +124,14 @@ class SavedMessagesWatcher:
                 await send_voice(
                     self.client, group.input_entity, text, self.api_key, self.voice_id, self.credit,
                     reply_to=reply_to, should_send=lambda: self.selected is group,
+                    synthesize_audio=self.synthesize_audio,
                 )
-            except (RuntimeError, RPCError, OSError):
+            except (RuntimeError, RPCError, OSError) as error:
                 if self.selected is group:
                     self.last_draft = None
-                    await self.tell("Voicegram could not send the note. Check your ElevenLabs key, credits, and group permissions.")
+                    if isinstance(error, RuntimeError):
+                        print(f"Voicegram speech error: {error}", flush=True)
+                    await self.tell("Voicegram could not send the note. Check your speech API key, access, and group permissions.")
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -147,20 +159,36 @@ async def export_session():
         print(client.session.save())
 
 
-async def check_voice(api_key, voice_id):
+async def check_voice(api_key, voice_id, synthesize_audio):
     expires = os.getenv("VOICEGRAM_PROBE_UNTIL", "")
     if not expires.isascii() or not expires.isdecimal() or len(expires) > 12:
         return
     if not 0 < int(expires) - time() <= 300:
         return
     try:
-        audio = await asyncio.to_thread(synthesize, "Hello.", api_key, voice_id)
+        audio = await asyncio.to_thread(synthesize_audio, "Hello.", api_key, voice_id)
         if not audio:
-            raise RuntimeError("ElevenLabs returned empty audio.")
+            raise RuntimeError("The speech API returned empty audio.")
     except RuntimeError as error:
         print(f"Voicegram API test: {error}", flush=True)
     else:
         print(f"Voicegram API test: generated {len(audio)} audio bytes.", flush=True)
+
+
+def speech_settings(local):
+    fish_key = os.getenv("FISH_AUDIO_API_KEY", "").strip()
+    elevenlabs_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if local and not fish_key and not elevenlabs_key:
+        fish_key = getpass("Fish Audio API key: ").strip()
+
+    if fish_key:
+        voice_id = os.getenv("FISH_AUDIO_VOICE_ID") or FISH_VOICE_ID
+        return fish_key, voice_id, False, synthesize_fish
+    if elevenlabs_key:
+        voice_id = os.getenv("ELEVENLABS_VOICE_ID") or DEFAULT_VOICE_ID
+        credit = os.getenv("VOICEGRAM_CREDIT", "1") == "1"
+        return elevenlabs_key, voice_id, credit, synthesize
+    raise SystemExit("Set FISH_AUDIO_API_KEY to enable speech generation.")
 
 
 async def serve(local):
@@ -169,15 +197,12 @@ async def serve(local):
         session_path = Path.home() / ".voicegram"
         session_path.mkdir(mode=0o700, exist_ok=True)
         session = str(session_path / "account")
-        api_key = os.getenv("ELEVENLABS_API_KEY") or getpass("ElevenLabs API key: ")
-        if not api_key.strip():
-            raise SystemExit("Enter your ElevenLabs API key.")
     else:
         api_id = int(require_env("TELEGRAM_API_ID"))
         api_hash = require_env("TELEGRAM_API_HASH")
-        api_key = require_env("ELEVENLABS_API_KEY")
         session = StringSession(require_env("TELEGRAM_SESSION"))
 
+    api_key, voice_id, credit, synthesize_audio = speech_settings(local)
     client = TelegramClient(session, api_id, api_hash)
     server = None
     server_thread = None
@@ -193,9 +218,7 @@ async def serve(local):
         if me.bot:
             raise SystemExit("Voicegram needs a personal Telegram session.")
 
-        voice_id = os.getenv("ELEVENLABS_VOICE_ID") or DEFAULT_VOICE_ID
-        credit = os.getenv("VOICEGRAM_CREDIT", "1") == "1"
-        watcher = SavedMessagesWatcher(client, me.id, api_key.strip(), voice_id, credit)
+        watcher = SavedMessagesWatcher(client, me.id, api_key, voice_id, credit, synthesize_audio)
         client.add_event_handler(watcher.handle_message, events.NewMessage(chats=me.id))
         client.add_event_handler(watcher.handle_draft, events.Raw(UpdateDraftMessage))
 
@@ -206,9 +229,11 @@ async def serve(local):
             asyncio.get_running_loop().add_signal_handler(
                 signal.SIGTERM, client.disconnect
             )
+        provider = "Fish Audio" if synthesize_audio is synthesize_fish else "ElevenLabs"
+        print(f"Voicegram speech provider: {provider}.", flush=True)
         print("Ready. Send /start in your Telegram Saved Messages.", flush=True)
         if not local:
-            await check_voice(api_key, voice_id)
+            await check_voice(api_key, voice_id, synthesize_audio)
         await client.run_until_disconnected()
     finally:
         if server_thread is not None and server_thread.is_alive():

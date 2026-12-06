@@ -13,5 +13,5 @@ services:
         sync: false
       - key: TELEGRAM_SESSION
         sync: false
-      - key: ELEVENLABS_API_KEY
+      - key: FISH_AUDIO_API_KEY
         sync: false

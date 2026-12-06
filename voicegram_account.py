@@ -36,6 +36,8 @@ from telethon.tl import types
 
 DEFAULT_VOICE_ID = "m7GHBtY0UEqljrKQw2JH"  # Aisha - Sweet Girlfriend
 MODEL_ID = "eleven_v4"
+FISH_VOICE_ID = "76a387ff855b4f6985c52c693206a572"
+FISH_MODEL = "s3-pro-free"
 
 
 def credentials():
@@ -86,8 +88,40 @@ def synthesize(text, api_key, voice_id):
         raise RuntimeError("Could not reach ElevenLabs. Check your connection.") from None
 
 
-async def send_voice(client, peer, text, api_key, voice_id, credit, *, reply_to=None, should_send=None):
-    audio = await asyncio.to_thread(synthesize, text, api_key, voice_id)
+def synthesize_fish(text, api_key, voice_id):
+    request = Request(
+        "https://api.fish.audio/v1/tts",
+        data=json.dumps(
+            {"text": text, "reference_id": voice_id, "format": "mp3"},
+            ensure_ascii=False,
+        ).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "model": FISH_MODEL,
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=90) as response:
+            content_type = response.headers.get_content_type()
+            audio = response.read()
+    except HTTPError as error:
+        error.close()
+        raise RuntimeError(f"Fish Audio generation failed (HTTP {error.code}).") from None
+    except (URLError, TimeoutError):
+        raise RuntimeError("Could not reach Fish Audio or the request timed out.") from None
+
+    if not audio or content_type == "application/json" or content_type.startswith("text/"):
+        raise RuntimeError("Fish Audio returned no MP3 audio.")
+    return audio
+
+
+async def send_voice(
+    client, peer, text, api_key, voice_id, credit, *,
+    reply_to=None, should_send=None, synthesize_audio=synthesize,
+):
+    audio = await asyncio.to_thread(synthesize_audio, text, api_key, voice_id)
     if should_send is not None and not should_send():
         return
     with TemporaryDirectory(prefix="voicegram-") as directory:
