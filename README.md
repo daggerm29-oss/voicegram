@@ -16,12 +16,13 @@ The watcher starts paused after each process restart. A reply can target a messa
 
 ## Voice note audio
 
-Voicegram trims leading silence and mixes in a random section of quiet recorded ambience after speech generation. The mix ends with the voice note. If audio processing fails, Voicegram sends the original speech.
+Voicegram trims leading silence and mixes in an audible layer of real recorded ambience after speech generation. It varies the section and volume and chooses a different recording on consecutive notes while the service is running. The mix ends with the voice note. If audio processing fails, Voicegram sends the original speech.
 
 Ambience recordings, excerpted and level-adjusted, are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 - [Room Tone Small Apartment](https://freesound.org/people/artemditkovsky/sounds/860933/) by artemditkovsky
 - [Rainy night at a crossroad](https://freesound.org/people/FrojeoStern/sounds/276875/) by FrojeoStern
+- [CITY - 1](https://freesound.org/people/SamuelGremaud/sounds/460438/) by SamuelGremaud
 
 ## Test from Windows Command Prompt
 

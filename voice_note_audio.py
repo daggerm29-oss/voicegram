@@ -5,13 +5,24 @@ from pathlib import Path
 import random
 from shutil import which
 import subprocess
+from threading import Lock
 
 AMBIENCE_DIR = Path(__file__).resolve().parent / "ambience"
-AMBIENCE_TRACKS = (AMBIENCE_DIR / "room.ogg", AMBIENCE_DIR / "rain.ogg")
+AMBIENCE_TRACKS = tuple(AMBIENCE_DIR / f"{name}.ogg" for name in ("room", "rain", "street"))
+_track_lock = Lock()
+_previous_track = None
 LEADING_SILENCE_FILTER = (
     "silenceremove=start_periods=1:start_duration=0.02:"
     "start_threshold=-52dB:start_silence=0.025"
 )
+
+
+def pick_ambience():
+    global _previous_track
+    with _track_lock:
+        track = random.choice([candidate for candidate in AMBIENCE_TRACKS if candidate != _previous_track])
+        _previous_track = track
+        return track
 
 
 def mix_voice_note(audio):
@@ -26,9 +37,9 @@ def mix_voice_note(audio):
         else:
             ffmpeg = get_ffmpeg_exe()
 
-        track = random.choice(AMBIENCE_TRACKS)
+        track = pick_ambience()
         offset = random.uniform(0, 8)
-        gain = random.uniform(-17, -12)
+        gain = random.uniform(-7, -3)
         filters = (
             f"[0:a]{LEADING_SILENCE_FILTER},aresample=24000,"
             "aformat=channel_layouts=mono[voice];"
