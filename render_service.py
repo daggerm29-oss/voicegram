@@ -15,6 +15,7 @@ from telethon.errors import RPCError
 from telethon.sessions import StringSession
 from telethon.tl.types import UpdateDraftMessage
 
+from voice_note_audio import mix_voice_note
 from voicegram_account import (
     DEFAULT_VOICE_ID,
     FISH_VOICE_ID,
@@ -200,7 +201,11 @@ async def check_voice(api_key, voice_id, synthesize_audio):
     except RuntimeError as error:
         print(f"Voicegram API test: {error}", flush=True)
     else:
-        print(f"Voicegram API test: generated {len(audio)} audio bytes.", flush=True)
+        mixed = await asyncio.to_thread(mix_voice_note, audio)
+        if mixed != audio:
+            print(f"Voicegram API test: generated and mixed {len(mixed)} audio bytes.", flush=True)
+        else:
+            print(f"Voicegram API test: generated {len(audio)} audio bytes; mix skipped.", flush=True)
 
 
 def speech_settings(local):

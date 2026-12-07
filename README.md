@@ -14,6 +14,15 @@ Send `/voices` in **Saved Messages** to see the active Fish Audio voice. Use `/v
 
 The watcher starts paused after each process restart. A reply can target a message in the selected group. Forum topic drafts and cross-chat replies are skipped.
 
+## Voice note audio
+
+Voicegram trims leading silence and mixes in a random section of quiet recorded ambience after speech generation. The mix ends with the voice note. If audio processing fails, Voicegram sends the original speech.
+
+Ambience recordings, excerpted and level-adjusted, are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+- [Room Tone Small Apartment](https://freesound.org/people/artemditkovsky/sounds/860933/) by artemditkovsky
+- [Rainy night at a crossroad](https://freesound.org/people/FrojeoStern/sounds/276875/) by FrojeoStern
+
 ## Test from Windows Command Prompt
 
 From the extracted folder, run:
