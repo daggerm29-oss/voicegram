@@ -10,6 +10,8 @@ Voicegram sends Fish Audio voice notes from your Telegram account. A message or 
 4. Type `.voice how are you //send`. Leave the chat **without pressing Send** so Telegram syncs the draft. Clear the draft after the voice note appears.
 5. Send `/stop` in **Saved Messages** to stop watching. Use `/start` again to switch groups.
 
+Send `/voices` in **Saved Messages** to see the active Fish Audio voice. Use `/voice 1` for the original Voicegram voice or `/voice 2` for Animated Valley Girl. You can switch while watching a group. The choice lasts until the service restarts, when it returns to the configured default.
+
 The watcher starts paused after each process restart. A reply can target a message in the selected group. Forum topic drafts and cross-chat replies are skipped.
 
 ## Test from Windows Command Prompt
@@ -49,7 +51,7 @@ Export a session as described below and push the extracted project files to a pr
 | `TELEGRAM_API_HASH` | Your Telegram app's API hash |
 | `TELEGRAM_SESSION` | The session string printed by the export command |
 | `FISH_AUDIO_API_KEY` | Your Fish Audio developer API key |
-| `FISH_AUDIO_VOICE_ID` | Optional. Defaults to `76a387ff855b4f6985c52c693206a572` |
+| `FISH_AUDIO_VOICE_ID` | Optional. Defaults to Animated Valley Girl (`1975e3ecb2194616b45f6169ae26039f`) |
 
 Voicegram uses Fish Audio's `s3-pro-free` model. Delivery cues such as `[excited]` can be typed directly into the draft text. Existing deployments with only `ELEVENLABS_API_KEY` continue to use their ElevenLabs configuration until a Fish Audio key is saved and deployed.
 

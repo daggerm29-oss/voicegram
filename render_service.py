@@ -26,6 +26,12 @@ from voicegram_account import (
 )
 
 
+FISH_VOICE_CHOICES = (
+    ("Original Voicegram voice", "76a387ff855b4f6985c52c693206a572"),
+    ("Animated Valley Girl", "1975e3ecb2194616b45f6169ae26039f"),
+)
+
+
 def require_env(name):
     value = os.getenv(name, "").strip()
     if not value:
@@ -50,17 +56,39 @@ class SavedMessagesWatcher:
     async def tell(self, text):
         await self.client.send_message("me", text, parse_mode=None)
 
+    async def handle_voice_command(self, command):
+        if self.synthesize_audio is not synthesize_fish:
+            await self.tell("Voice switching is available when Voicegram uses Fish Audio.")
+            return
+
+        number = command.removeprefix("/voice ").strip()
+        for index, (name, voice_id) in enumerate(FISH_VOICE_CHOICES, start=1):
+            if number == str(index):
+                self.voice_id = voice_id
+                await self.tell(f"Voice set to {name}. This applies to your next voice notes.")
+                return
+
+        lines = ["Fish Audio voices:"]
+        for index, (name, voice_id) in enumerate(FISH_VOICE_CHOICES, start=1):
+            active = " (current)" if voice_id == self.voice_id else ""
+            lines.append(f"{index}. {name}{active}")
+        lines.append("Send /voice 1 or /voice 2 to switch.")
+        await self.tell("\n".join(lines))
+
     async def handle_message(self, event):
         if event.chat_id != self.owner_id or event.sender_id != self.owner_id or event.fwd_from:
             return
 
         command = event.raw_text.strip().lower()
         is_number = command.isascii() and command.isdecimal()
-        if command not in {"/start", "/stop"} and not is_number:
+        is_voice_command = command in {"/voice", "/voices"} or command.startswith("/voice ")
+        if command not in {"/start", "/stop"} and not is_number and not is_voice_command:
             return
 
         async with self.commands:
-            if command == "/stop":
+            if is_voice_command:
+                await self.handle_voice_command(command)
+            elif command == "/stop":
                 self.selected = None
                 self.choices = []
                 self.last_draft = None
