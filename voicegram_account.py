@@ -36,7 +36,7 @@ from telethon.tl import types
 
 DEFAULT_VOICE_ID = "m7GHBtY0UEqljrKQw2JH"  # Aisha - Sweet Girlfriend
 MODEL_ID = "eleven_v4"
-FISH_VOICE_ID = "76a387ff855b4f6985c52c693206a572"
+FISH_VOICE_ID = "1975e3ecb2194616b45f6169ae26039f"
 FISH_MODEL = "s3-pro-free"
 
 
