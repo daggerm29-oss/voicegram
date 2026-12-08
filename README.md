@@ -24,6 +24,14 @@ Ambience recordings, excerpted and level-adjusted, are available under [CC0](htt
 - [Rainy night at a crossroad](https://freesound.org/people/FrojeoStern/sounds/276875/) by FrojeoStern
 - [CITY - 1](https://freesound.org/people/SamuelGremaud/sounds/460438/) by SamuelGremaud
 
+## Sound effects
+
+Write a marked draft such as `.voice Hello there. [claps] //send`. Fish Audio speaks the words, and ElevenLabs generates sound effects where the tags appear. Voicegram sends the combined result as one voice note.
+
+Supported tags are `[clap]`, `[claps]`, `[shatter]`, `[boing]`, `[rimshot]`, and `[squeak]`. Use `[sfx: short description]` for a custom effect. Other delivery tags are passed to the speech provider.
+
+In Render, set `ELEVENLABS_SFX_API_KEY` to a key with Sound Effects access, or enable Sound Effects on the existing `ELEVENLABS_API_KEY`. ElevenLabs bills its own credits for generated effects. Voicegram adds an `elevenlabs.io` caption to notes with effects by default. Set `VOICEGRAM_CREDIT=0` only if your use does not require attribution.
+
 ## Test from Windows Command Prompt
 
 From the extracted folder, run:

@@ -34,6 +34,7 @@ from telethon import TelegramClient, events, utils
 from telethon.errors import RPCError
 from telethon.tl import types
 
+from voice_effects import render_with_effects
 from voice_note_audio import mix_voice_note
 
 DEFAULT_VOICE_ID = "m7GHBtY0UEqljrKQw2JH"  # Aisha - Sweet Girlfriend
@@ -123,12 +124,16 @@ async def send_voice(
     client, peer, text, api_key, voice_id, credit, *,
     reply_to=None, should_send=None, synthesize_audio=synthesize,
 ):
-    audio = await asyncio.to_thread(synthesize_audio, text, api_key, voice_id)
+    effects_key = (os.getenv("ELEVENLABS_SFX_API_KEY") or os.getenv("ELEVENLABS_API_KEY") or "").strip()
+    audio, has_effects = await asyncio.to_thread(
+        render_with_effects, text, api_key, voice_id, synthesize_audio, effects_key,
+    )
     if should_send is not None and not should_send():
         return
     audio = await asyncio.to_thread(mix_voice_note, audio)
     if should_send is not None and not should_send():
         return
+    credit = credit or (has_effects and os.getenv("VOICEGRAM_CREDIT", "1") == "1")
     with TemporaryDirectory(prefix="voicegram-") as directory:
         clip = Path(directory) / "voice.mp3"
         clip.write_bytes(audio)

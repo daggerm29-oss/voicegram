@@ -25,18 +25,21 @@ def pick_ambience():
         return track
 
 
+def ffmpeg_executable():
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+    except ImportError:
+        ffmpeg = which("ffmpeg")
+        if ffmpeg is None:
+            raise RuntimeError("FFmpeg is unavailable.") from None
+        return ffmpeg
+    return get_ffmpeg_exe()
+
+
 def mix_voice_note(audio):
     """Return a mixed MP3, or the original MP3 if processing fails."""
     try:
-        try:
-            from imageio_ffmpeg import get_ffmpeg_exe
-        except ImportError:
-            ffmpeg = which("ffmpeg")
-            if ffmpeg is None:
-                raise RuntimeError("FFmpeg is unavailable.") from None
-        else:
-            ffmpeg = get_ffmpeg_exe()
-
+        ffmpeg = ffmpeg_executable()
         track = pick_ambience()
         offset = random.uniform(0, 8)
         gain = random.uniform(-7, -3)

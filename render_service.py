@@ -15,6 +15,7 @@ from telethon.errors import RPCError
 from telethon.sessions import StringSession
 from telethon.tl.types import UpdateDraftMessage
 
+from voice_effects import SoundEffectError, render_with_effects
 from voice_note_audio import mix_voice_note
 from voicegram_account import (
     DEFAULT_VOICE_ID,
@@ -160,7 +161,10 @@ class SavedMessagesWatcher:
                     self.last_draft = None
                     if isinstance(error, RuntimeError):
                         print(f"Voicegram speech error: {error}", flush=True)
-                    await self.tell("Voicegram could not send the note. Check your speech API key, access, and group permissions.")
+                    if isinstance(error, SoundEffectError):
+                        await self.tell(str(error))
+                    else:
+                        await self.tell("Voicegram could not send the note. Check your speech API key, access, and group permissions.")
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -195,7 +199,16 @@ async def check_voice(api_key, voice_id, synthesize_audio):
     if not 0 < int(expires) - time() <= 300:
         return
     try:
-        audio = await asyncio.to_thread(synthesize_audio, "Hello.", api_key, voice_id)
+        if os.getenv("VOICEGRAM_PROBE_EFFECTS") == "1":
+            effects_key = (os.getenv("ELEVENLABS_SFX_API_KEY") or os.getenv("ELEVENLABS_API_KEY") or "").strip()
+            audio, has_effects = await asyncio.to_thread(
+                render_with_effects, "Hello there. [claps]", api_key, voice_id, synthesize_audio, effects_key,
+            )
+            if not has_effects:
+                raise RuntimeError("The sound effect test did not render an effect.")
+            print("Voicegram API test: Fish speech and ElevenLabs sound effect assembled.", flush=True)
+        else:
+            audio = await asyncio.to_thread(synthesize_audio, "Hello.", api_key, voice_id)
         if not audio:
             raise RuntimeError("The speech API returned empty audio.")
     except RuntimeError as error:
